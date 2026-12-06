@@ -8,6 +8,8 @@ import { Calendar, Clock, User, Scissors, CheckCircle2, MapPin, Phone } from 'lu
 import { format, addDays } from 'date-fns';
 import { es } from 'date-fns/locale';
 
+const STORE_ID = process.env.NEXT_PUBLIC_STORE_ID || 'benja-barber';
+
 interface Service {
   id: string;
   name: string;
@@ -66,8 +68,17 @@ export default function BookingPage() {
 
     async function loadInitialData() {
       const [servicesRes, staffRes] = await Promise.all([
-        supabase.from('services').select('*').eq('active', true).order('price', { ascending: true }),
-        supabase.from('staff').select('*').eq('active', true),
+        supabase
+          .from('services')
+          .select('*')
+          .eq('store_id', STORE_ID)
+          .eq('active', true)
+          .order('price', { ascending: true }),
+        supabase
+          .from('staff')
+          .select('*')
+          .eq('store_id', STORE_ID)
+          .eq('active', true),
       ]);
 
       if (servicesRes.error) console.warn('Aviso servicios:', servicesRes.error.message);
@@ -89,6 +100,7 @@ export default function BookingPage() {
       const { data: appointments } = await supabase
         .from('appointments')
         .select('start_time, end_time')
+        .eq('store_id', STORE_ID)
         .eq('staff_id', selectedStaff.id)
         .eq('appointment_date', selectedDate)
         .neq('status', 'cancelled');
@@ -116,6 +128,7 @@ export default function BookingPage() {
     const endTime = minutesToTime(startMinutes + selectedService.duration_minutes);
 
     const { error } = await supabase.from('appointments').insert({
+      store_id: STORE_ID,
       service_id: selectedService.id,
       staff_id: selectedStaff.id,
       client_name: clientName.trim(),

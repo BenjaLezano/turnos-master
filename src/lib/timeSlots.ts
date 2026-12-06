@@ -1,72 +1,77 @@
 import { businessConfig } from './businessConfig';
 
-export interface AppointmentSlot {
-  start_time: string; // "HH:MM:SS" o "HH:MM"
-  end_time: string;
-}
-
-// Convierte "10:30" o "10:30:00" a minutos desde las 00:00 (ej: 630)
 export function timeToMinutes(timeStr: string): number {
   const [hours, minutes] = timeStr.split(':').map(Number);
   return hours * 60 + minutes;
 }
 
-// Convierte minutos desde las 00:00 (ej: 630) a "10:30"
 export function minutesToTime(totalMinutes: number): string {
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
+interface ExistingAppointment {
+  start_time: string;
+  end_time: string;
+}
+
 export function getAvailableTimeSlots(
-  dateStr: string, // "YYYY-MM-DD"
-  serviceDurationMinutes: number,
-  existingAppointments: AppointmentSlot[]
+  dateStr: string,
+  serviceDuration: number,
+  existingAppointments: ExistingAppointment[]
 ): string[] {
-  // Verificar si el día de la semana está cerrado
   const [year, month, day] = dateStr.split('-').map(Number);
   const selectedDate = new Date(year, month - 1, day);
-  if (businessConfig.schedule.closedDays.includes(selectedDate.getDay())) {
+  const dayOfWeek = selectedDate.getDay();
+
+  // Si el día de la semana está en closedDays, no devuelve horarios
+  if (businessConfig.schedule.closedDays.includes(dayOfWeek)) {
     return [];
   }
 
-  const openMinutes = businessConfig.schedule.openHour * 60;
-  const closeMinutes = businessConfig.schedule.closeHour * 60;
-  const interval = businessConfig.schedule.slotIntervalMinutes;
-
-  // Si el turno es hoy, calcular hora actual para no mostrar horarios que ya pasaron
   const now = new Date();
   const isToday =
     now.getFullYear() === year &&
     now.getMonth() === month - 1 &&
     now.getDate() === day;
-  const currentMinutes = isToday ? now.getHours() * 60 + now.getMinutes() + 30 : 0; // +30 min de margen mínimo
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
 
-  const occupiedRanges = existingAppointments.map((app) => ({
+  const busyIntervals = existingAppointments.map((app) => ({
     start: timeToMinutes(app.start_time),
     end: timeToMinutes(app.end_time),
   }));
 
-  const availableSlots: string[] = [];
+  const slots: string[] = [];
+  const interval = businessConfig.schedule.slotIntervalMinutes || 30;
 
-  for (
-    let slotStart = openMinutes;
-    slotStart + serviceDurationMinutes <= closeMinutes;
-    slotStart += interval
-  ) {
-    if (isToday && slotStart < currentMinutes) continue;
+  // Recorre cada franja horaria (mañana y tarde) por separado
+  for (const shift of businessConfig.schedule.shifts) {
+    const openMinutes = timeToMinutes(shift.open);
+    const closeMinutes = timeToMinutes(shift.close);
 
-    const slotEnd = slotStart + serviceDurationMinutes;
+    for (
+      let start = openMinutes;
+      start + serviceDuration <= closeMinutes;
+      start += interval
+    ) {
+      // Si es hoy, ocultar horarios que ya pasaron
+      if (isToday && start <= currentMinutes) {
+        continue;
+      }
 
-    // Verificar si se pisa con algún turno existente
-    const hasCollision = occupiedRanges.some(
-      (occupied) => slotStart < occupied.end && slotEnd > occupied.start
-    );
+      const end = start + serviceDuration;
 
-    if (!hasCollision) {
-      availableSlots.push(minutesToTime(slotStart));
+      // Verificar si se pisa con algún turno ya reservado
+      const isOverlapping = busyIntervals.some(
+        (busy) => start < busy.end && end > busy.start
+      );
+
+      if (!isOverlapping) {
+        slots.push(minutesToTime(start));
+      }
     }
   }
 
-  return availableSlots;
+  return slots;
 }

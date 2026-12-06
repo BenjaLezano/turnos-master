@@ -20,6 +20,8 @@ import {
 import { format, addDays, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 
+const STORE_ID = process.env.NEXT_PUBLIC_STORE_ID || 'benja-barber';
+
 interface AppointmentRow {
   id: string;
   client_name: string;
@@ -62,7 +64,7 @@ export default function AdminPage() {
 
   useEffect(() => {
     setSelectedDate(format(new Date(), 'yyyy-MM-dd'));
-    const savedAuth = sessionStorage.getItem('admin_auth');
+    const savedAuth = sessionStorage.getItem(`admin_auth_${STORE_ID}`);
     if (savedAuth === 'true') {
       setIsAuthenticated(true);
     }
@@ -79,7 +81,7 @@ export default function AdminPage() {
     if (passwordInput === businessConfig.adminPassword) {
       setIsAuthenticated(true);
       setAuthError(false);
-      sessionStorage.setItem('admin_auth', 'true');
+      sessionStorage.setItem(`admin_auth_${STORE_ID}`, 'true');
     } else {
       setAuthError(true);
     }
@@ -87,7 +89,7 @@ export default function AdminPage() {
 
   function handleLogout() {
     setIsAuthenticated(false);
-    sessionStorage.removeItem('admin_auth');
+    sessionStorage.removeItem(`admin_auth_${STORE_ID}`);
   }
 
   function handleGoToday() {
@@ -123,6 +125,7 @@ export default function AdminPage() {
         services ( name, price ),
         staff ( name )
       `)
+      .eq('store_id', STORE_ID)
       .eq('appointment_date', selectedDate)
       .neq('status', 'cancelled')
       .order('start_time', { ascending: true });
@@ -136,6 +139,7 @@ export default function AdminPage() {
     const { data } = await supabase
       .from('services')
       .select('*')
+      .eq('store_id', STORE_ID)
       .eq('active', true)
       .order('price', { ascending: true });
     if (data) setServices(data);
@@ -148,7 +152,8 @@ export default function AdminPage() {
     const { error } = await supabase
       .from('appointments')
       .update({ status: 'cancelled' })
-      .eq('id', id);
+      .eq('id', id)
+      .eq('store_id', STORE_ID);
 
     if (!error) {
       loadAppointments();
@@ -161,6 +166,7 @@ export default function AdminPage() {
     setSavingService(true);
 
     const { error } = await supabase.from('services').insert({
+      store_id: STORE_ID,
       name: newName.trim(),
       description: newDesc.trim(),
       duration_minutes: Number(newDuration),
@@ -185,7 +191,8 @@ export default function AdminPage() {
     const { error } = await supabase
       .from('services')
       .update({ price: Number(input) })
-      .eq('id', id);
+      .eq('id', id)
+      .eq('store_id', STORE_ID);
 
     if (!error) {
       loadServices();
@@ -199,7 +206,8 @@ export default function AdminPage() {
     const { error } = await supabase
       .from('services')
       .update({ active: false })
-      .eq('id', id);
+      .eq('id', id)
+      .eq('store_id', STORE_ID);
 
     if (!error) {
       loadServices();
